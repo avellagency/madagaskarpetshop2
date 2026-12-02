@@ -16,7 +16,7 @@ const FIELD_MAP = {
 const done = msg => { console.log(msg); process.exit(0); };
 
 // secret ponekad bude zalepljen sa "Bearer " ili novim redom na kraju
-const token = (process.env.PRIMATECH_TOKEN || "").trim().replace(/^Bearers+/i, "");
+const token = (process.env.PRIMATECH_TOKEN || "").trim().replace(/^Bearer\s+/i, "");
 if (!token) done("prazno/greška, ništa nije promenjeno (nema PRIMATECH_TOKEN)");
 
 let body;
