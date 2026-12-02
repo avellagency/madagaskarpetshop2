@@ -16,17 +16,31 @@ const FIELD_MAP = {
 const done = msg => { console.log(msg); process.exit(0); };
 
 // secret ponekad bude zalepljen sa "Bearer " ili novim redom na kraju
-const token = (process.env.PRIMATECH_TOKEN || "").trim().replace(/^Bearer\s+/i, "");
+const token = (process.env.PRIMATECH_TOKEN || "").trim().replace(/^["']|["']$/g, "").replace(/^Bearer\s+/i, "");
 if (!token) done("prazno/greška, ništa nije promenjeno (nema PRIMATECH_TOKEN)");
+// samo dužina tokena, nikad vrednost (da uporedimo sa onim od Vlade)
+console.log(`token: ${token.length} znakova`);
 
-let body;
-try {
-  const r = await fetch(API, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
-  if (r.status !== 200) done(`prazno/greška, ništa nije promenjeno (status ${r.status})`);
-  body = await r.json();
-} catch {
-  done("prazno/greška, ništa nije promenjeno (mreža ili neispravan JSON)");
+// formati prijave redom; u log ide samo ime formata i status
+const AUTH = [
+  ["Bearer", { Authorization: `Bearer ${token}` }],
+  ["Authorization bez Bearer", { Authorization: token }],
+  ["header token", { token }],
+];
+let body, status = [];
+for (const [ime, h] of AUTH) {
+  try {
+    const r = await fetch(API, { headers: { ...h, Accept: "application/json" } });
+    status.push(`${ime}: ${r.status}`);
+    if (r.status !== 200) continue;
+    body = await r.json();
+    console.log(`prijava radi: ${ime}`);
+    break;
+  } catch {
+    status.push(`${ime}: mreža/JSON`);
+  }
 }
+if (body === undefined) done(`prazno/greška, ništa nije promenjeno (${status.join("; ")})`);
 
 const list = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : null;
 if (!list || list.length === 0) done("prazno/greška, ništa nije promenjeno (prazan niz)");
