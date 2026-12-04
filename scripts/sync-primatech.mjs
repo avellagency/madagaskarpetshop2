@@ -6,11 +6,11 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 const API = "https://sync.primatech.me/api/codes/artikli/882?showOnline=1";
 const OUT = "data/primatech.json";
 
-// popuniti kad API vrati podatke: ime polja u odgovoru Primatech-a za svaku vrednost
+// polja iz Primatech odgovora (Id, Naziv, Sifra, Barkod, Pdv, Cijena, Kolicina, Grupa, Online)
 const FIELD_MAP = {
-  sifra: "sifra",      // šifra artikla, mora da se poklopi sa sku na sajtu (npr. PD26183)
-  cena: "cena",        // prodajna cena sa PDV-om, u evrima
-  kolicina: "kolicina" // stanje; na sajt ide samo da/ne, nikad tačna količina
+  sifra: "Sifra",      // šifra artikla, ista kao sku na sajtu (npr. PD26183)
+  cena: "Cijena",      // prodajna cena u evrima
+  kolicina: "Kolicina" // stanje; na sajt ide samo da/ne, nikad tačna količina
 };
 
 const done = msg => { console.log(msg); process.exit(0); };
@@ -48,16 +48,29 @@ if (!list || list.length === 0) done("prazno/greška, ništa nije promenjeno (pr
 // samo broj i imena ključeva, nikad vrednosti
 console.log(`artikala: ${list.length}; ključevi prvog: ${Object.keys(list[0] || {}).join(", ")}`);
 
+// u javni fajl idu samo artikli koji postoje na sajtu
+const key = x => String(x || "").replace(/\s+/g, "").toLowerCase();
+const site = new Map();
+try {
+  const src = await readFile("data/products.js", "utf8");
+  const { runInNewContext } = await import("node:vm");
+  for (const p of runInNewContext(src + "\n;PRODUCTS", {})) if (p && p.sku) site.set(key(p.sku), p.price);
+} catch {}
+if (site.size === 0) done("prazno/greška, ništa nije promenjeno (ne mogu da pročitam šifre iz data/products.js)");
+
 const num = v => { const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : Number(v); return Number.isFinite(n) ? n : null; };
 const out = [];
 for (const a of list) {
   const sifra = String(a?.[FIELD_MAP.sifra] ?? "").trim();
   const cena = num(a?.[FIELD_MAP.cena]);
   const kol = num(a?.[FIELD_MAP.kolicina]);
-  if (!sifra || cena == null) continue; // whitelist: samo šifra, cena i da/ne stanje
+  if (!sifra || cena == null || !site.has(key(sifra))) continue; // whitelist: samo šifra, cena i da/ne stanje
   out.push({ sifra, cena: Math.round(cena * 100) / 100, naStanju: kol == null ? true : kol > 0 });
 }
-if (out.length === 0) done("prazno/greška, ništa nije promenjeno (nijedan artikal nema šifru i cenu – proveri FIELD_MAP)");
+if (out.length === 0) done("prazno/greška, ništa nije promenjeno (nijedan artikal se ne poklapa sa sajtom – proveri FIELD_MAP)");
+// provera: odnos cene iz kase i cene na sajtu (oko 1 = ista cena, oko 0.83 = kasa bez PDV-a)
+const r = out.map(a => a.cena / site.get(key(a.sifra))).filter(x => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+console.log(`poklopljeno sa sajtom: ${out.length} od ${site.size}; na stanju: ${out.filter(a => a.naStanju).length}; odnos cena kasa/sajt (medijana): ${r.length ? r[r.length >> 1].toFixed(3) : "-"}`);
 
 out.sort((x, y) => x.sifra.localeCompare(y.sifra));
 const json = JSON.stringify(out, null, 0) + "\n";
