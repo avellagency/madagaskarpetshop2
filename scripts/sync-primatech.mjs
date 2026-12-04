@@ -59,18 +59,22 @@ try {
 if (site.size === 0) done("prazno/greška, ništa nije promenjeno (ne mogu da pročitam šifre iz data/products.js)");
 
 const num = v => { const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : Number(v); return Number.isFinite(n) ? n : null; };
-const out = [];
+// ista šifra u kasi može da stoji na više artikala (pakovanja/veličine): spoji ih u jedan
+const bySifra = new Map();
 for (const a of list) {
   const sifra = String(a?.[FIELD_MAP.sifra] ?? "").trim();
   const cena = num(a?.[FIELD_MAP.cena]);
   const kol = num(a?.[FIELD_MAP.kolicina]);
   if (!sifra || cena == null || !site.has(key(sifra))) continue; // whitelist: samo šifra, cena i da/ne stanje
-  out.push({ sifra, cena: Math.round(cena * 100) / 100, naStanju: kol == null ? true : kol > 0 });
+  const c = Math.round(cena * 100) / 100, na = kol == null ? true : kol > 0;
+  const prev = bySifra.get(key(sifra));
+  if (!prev) { bySifra.set(key(sifra), { sifra, cena: c, naStanju: na }); continue; }
+  if (prev.cena !== c) prev.cena = null; // različite cene: cena na sajtu ostaje kakva jeste
+  prev.naStanju = prev.naStanju || na;   // na stanju ako je bilo koja varijanta na stanju
 }
+const out = [...bySifra.values()];
 if (out.length === 0) done("prazno/greška, ništa nije promenjeno (nijedan artikal se ne poklapa sa sajtom – proveri FIELD_MAP)");
-// provera: odnos cene iz kase i cene na sajtu (oko 1 = ista cena, oko 0.83 = kasa bez PDV-a)
-const r = out.map(a => a.cena / site.get(key(a.sifra))).filter(x => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
-console.log(`poklopljeno sa sajtom: ${out.length} od ${site.size}; na stanju: ${out.filter(a => a.naStanju).length}; odnos cena kasa/sajt (medijana): ${r.length ? r[r.length >> 1].toFixed(3) : "-"}`);
+console.log(`poklopljeno sa sajtom: ${out.length} od ${site.size}; na stanju: ${out.filter(a => a.naStanju).length}; ista šifra sa više cena: ${out.filter(a => a.cena == null).length}`);
 
 out.sort((x, y) => x.sifra.localeCompare(y.sifra));
 const json = JSON.stringify(out, null, 0) + "\n";
