@@ -7,6 +7,9 @@ const freeFrom = city => city === 'Herceg Novi' ? FREE_HN : FREE_OTHER;
 const FREE_TXT = `Besplatna dostava: Herceg Novi od ${FREE_HN} €, ostali gradovi od ${FREE_OTHER} €`;
 const DELIVERY_PRICE = 3;      
 const WEB3FORMS_KEY = 'OVDJE_KLJUC';
+// Plaćanje karticom (Monri preko Primatech-a). Prazno = opcija se ne prikazuje.
+// Ovde ide adresa NAŠEG posrednika (workers/monri-proxy.js), nikad Primatech adresa ni token.
+const PAY_PROXY = '';
 const PAGE = 24;
 const PHONE = '069 834 206', PHONE_WA = '38269834206';
 const IG_URL = 'https://www.instagram.com/madagascar_aqua_and_petshop/';
@@ -141,7 +144,8 @@ let cart = store.get('mdg_cart', []).filter(i => i && BYID[i.id] && i.qty > 0);
 let favs = new Set(store.get('mdg_fav', []).filter(id => BYID[id]));
 let recent = store.get('mdg_recent', []).filter(id => BYID[id]);
 const co = Object.assign({ name: '', phone: '', email: '', addr: '', city: 'Herceg Novi', method: 'delivery', shop: 'meljine', pay: 'pouzecem', note: '', agree: false }, store.get('mdg_co', {}));
-co.step = 1; co.fail = null; co.agree = false;
+co.step = 1; co.fail = null; co.agree = false; if (!PAY_PROXY) co.pay = 'pouzecem';
+const isCard = () => !!PAY_PROXY && co.pay === 'kartica';
 let errs = {}, orderState = null, cur = {}, obs = [], skT;
 const saveCo = () => { const { step, fail, agree, ...rest } = co; store.set('mdg_co', rest); };
 
@@ -762,20 +766,21 @@ ${field('email', 'E-mail <small>(opciono)</small>', inp('email', 'email', 'email
   ${co.method === 'delivery' ? `<div class="opt-more">${field('addr', 'Adresa', inp('addr', 'text', 'street-address', 'required'))}${field('city', 'Grad', `<select id="f-city" data-co="city" autocomplete="address-level2">${CITIES.map(c => `<option${c === co.city ? ' selected' : ''}>${c}</option>`).join('')}</select>`)}</div>` : ''}
   ${co.method === 'pickup' ? `<div class="opt-more shops">${STORES.map(st => `<label class="opt"><input type="radio" name="shop" value="${st.id}" data-co="shop"${co.shop === st.id ? ' checked' : ''}><span><strong>${st.name}</strong><small>${st.addr}</small></span></label>`).join('')}</div>` : ''}
 </fieldset>
-<fieldset class="opts"><legend>Plaćanje</legend><label class="opt"><input type="radio" name="pay" value="pouzecem" data-co="pay" checked><span><strong>Pouzećem</strong><small>Plaćate prilikom preuzimanja.</small></span></label></fieldset>
+<fieldset class="opts"><legend>Plaćanje</legend><label class="opt"><input type="radio" name="pay" value="pouzecem" data-co="pay"${isCard() ? '' : ' checked'}><span><strong>Pouzećem</strong><small>Plaćate prilikom preuzimanja.</small></span></label>${PAY_PROXY ? `<label class="opt"><input type="radio" name="pay" value="kartica" data-co="pay"${isCard() ? ' checked' : ''}><span><strong>Karticom online</strong><small>Sigurno plaćanje preko Monri. Proviziju vidite prije plaćanja.</small></span></label>` : ''}</fieldset>
 <div class="co-nav"><button class="btn btn-outline" type="button" data-co-go="1">${icon('chevL')}Nazad</button><button class="btn btn-lime" type="submit">Dalje: potvrda ${icon('arrow')}</button></div>`;
   return `<h2 tabindex="-1">3. Potvrda</h2>
 <div class="review"><div><h3>Podaci</h3><p>${esc(co.name)}<br>+382 ${esc(co.phone)}${co.email ? '<br>' + esc(co.email) : ''}</p></div><button type="button" data-co-go="1">Izmijeni</button></div>
-<div class="review"><div><h3>Dostava i plaćanje</h3><p>${co.method === 'pickup' ? `Preuzimanje u radnji: ${shopOf(co.shop).name} – ${shopOf(co.shop).addr}` : `Dostava na adresu: ${esc(co.addr)}, ${esc(co.city)}`}<br>Plaćanje pouzećem</p></div><button type="button" data-co-go="2">Izmijeni</button></div>
+<div class="review"><div><h3>Dostava i plaćanje</h3><p>${co.method === 'pickup' ? `Preuzimanje u radnji: ${shopOf(co.shop).name} – ${shopOf(co.shop).addr}` : `Dostava na adresu: ${esc(co.addr)}, ${esc(co.city)}`}<br>${isCard() ? 'Plaćanje karticom online' : 'Plaćanje pouzećem'}</p></div><button type="button" data-co-go="2">Izmijeni</button></div>
+${isCard() ? '<div class="review"><div><h3>Plaćanje karticom</h3><p id="co-fee" aria-live="polite">Računam proviziju…</p></div></div>' : ''}
 ${co.note ? `<div class="review"><div><h3>Napomena</h3><p>${esc(co.note)}</p></div></div>` : ''}
 <div class="field agree${errs.agree ? ' has-err' : ''}"><label class="check"><input type="checkbox" id="f-agree" data-co="agree" aria-describedby="e-agree"${co.agree ? ' checked' : ''}${errs.agree ? ' aria-invalid="true"' : ''}><span>Slažem se sa <a href="#/info/uslovi" target="_blank" rel="noopener">uslovima kupovine</a></span></label><p class="err" id="e-agree"${errs.agree ? '' : ' hidden'}>${esc(errs.agree || '')}</p></div>
-<div class="co-nav"><button class="btn btn-outline" type="button" data-co-go="2">${icon('chevL')}Nazad</button><button class="btn btn-lime" type="submit" id="co-submit">Pošalji porudžbinu</button></div>`;
+<div class="co-nav"><button class="btn btn-outline" type="button" data-co-go="2">${icon('chevL')}Nazad</button><button class="btn btn-lime" type="submit" id="co-submit"${isCard() ? ' disabled' : ''}>${isCard() ? 'Plati karticom' : 'Pošalji porudžbinu'}</button></div>`;
 }
 const coSumHTML = () => `<h2>Vaša porudžbina</h2><ul class="mini">${cart.map(i => { const p = BYID[i.id]; return `<li><span>${esc(p.name)} × ${i.qty}</span><b>${eur(p.price * i.qty)}</b></li>`; }).join('')}</ul>${totalsHTML(co.method)}<a href="#/korpa" class="link-arrow">Izmijeni korpu</a>`;
 function viewCheckout() {
   if (orderState) {
     const o = orderState;
-    return { view: 'checkout', title: 'Porudžbina primljena', noindex: true, html: `<div class="wrap page"><div class="done-box"><span class="done-ic">${icon('check')}</span><h1>Hvala, ${esc(o.name)}!</h1><p>Porudžbina je primljena. Javićemo se na <strong>+382 ${esc(o.phone)}</strong> radi potvrde.</p><p class="ord-no">Broj porudžbine: <strong>${o.no}</strong></p><a class="btn btn-lime" href="#/">Nazad u prodavnicu</a></div></div>` };
+    return { view: 'checkout', title: 'Porudžbina primljena', noindex: true, html: `<div class="wrap page"><div class="done-box"><span class="done-ic">${icon('check')}</span><h1>Hvala, ${esc(o.name)}!</h1><p>${o.pay === 'ok' ? 'Plaćanje karticom je završeno i porudžbina je primljena.' : o.pay === 'otkazano' ? 'Plaćanje karticom je otkazano, ali porudžbina je primljena. Platićete je pouzećem.' : o.pay === 'greska' ? 'Porudžbina je primljena, ali plaćanje karticom trenutno ne radi. Platićete je pouzećem.' : 'Porudžbina je primljena.'} Javićemo se na <strong>+382 ${esc(o.phone)}</strong> radi potvrde.</p><p class="ord-no">Broj porudžbine: <strong>${o.no}</strong></p><a class="btn btn-lime" href="#/">Nazad u prodavnicu</a></div></div>` };
   }
   if (!cart.length) return { view: 'checkout', title: 'Porudžbina', noindex: true, html: `<div class="wrap page"><h1>Porudžbina</h1>${emptyCartHTML()}</div>` };
   return { view: 'checkout', title: 'Porudžbina', noindex: true, html: `<div class="wrap page"><h1>Porudžbina</h1><ol class="steps" id="co-steps"></ol><div class="cart-layout"><div id="co-main"></div><aside class="summary" id="co-sum" aria-label="Pregled porudžbine"></aside></div></div>`, after: () => renderCO(false) };
@@ -785,12 +790,13 @@ function renderCO(focus = true) {
   $('#co-main').innerHTML = co.fail ? `<div class="notice" role="alert"><h2 tabindex="-1">Porudžbina nije poslata</h2><p>Pošaljite je na Viber ili WhatsApp – tekst porudžbine je spreman, samo pritisnite „Pošalji“.</p><div class="acts"><a class="btn btn-lime" href="${waLink(co.fail)}" target="_blank" rel="noopener">${icon('msg')}Pošalji na WhatsApp</a><a class="btn btn-indigo" href="${viberLink(co.fail)}">${icon('phone')}Pošalji na Viber</a><button class="btn btn-outline" type="button" data-co-retry>Pokušaj ponovo</button></div><pre>${esc(co.fail)}</pre></div>`
     : `<form class="co-card" id="co-form" novalidate>${stepHTML()}</form>`;
   $('#co-sum').innerHTML = coSumHTML();
+  if (co.step === 3 && isCard() && !co.fail) loadFee();
   if (focus) { const inv = $('#co-main [aria-invalid="true"]'); (inv || $('#co-main h2')).focus({ preventScroll: !inv }); if (!inv) window.scrollTo({ top: 0 }); }
 }
 function orderText(no) {
   const sub = subtotal(), sh = shipping(sub, co.method);
   return [`Porudžbina ${no} – Madagascar Aqua & Pet Shop`, '', `Ime: ${co.name.trim()}`, `Telefon: +382 ${co.phone}`, co.email ? `E-mail: ${co.email.trim()}` : null,
-    co.method === 'pickup' ? `Preuzimanje u radnji: ${shopOf(co.shop).name} – ${shopOf(co.shop).addr}` : `Dostava na adresu: ${co.addr.trim()}, ${co.city}`, 'Plaćanje: pouzećem', '', 'Stavke:',
+    co.method === 'pickup' ? `Preuzimanje u radnji: ${shopOf(co.shop).name} – ${shopOf(co.shop).addr}` : `Dostava na adresu: ${co.addr.trim()}, ${co.city}`, 'Plaćanje: ' + (isCard() ? 'karticom online (Monri) – provjeriti uplatu' : 'pouzećem'), '', 'Stavke:',
     ...cart.map(i => { const p = BYID[i.id]; return `- ${p.name} × ${i.qty} × ${eur(p.price)} = ${eur(p.price * i.qty)}`; }), '',
     `Međuzbir: ${eur(sub)}`, `Dostava: ${sh ? eur(sh) : 'besplatno'}`, `Ukupno: ${eur(sub + sh)}`, co.note ? `\nNapomena: ${co.note}` : null].filter(x => x !== null).join('\n').replace(/\u00a0/g, ' ');
 }
@@ -809,11 +815,37 @@ async function sendWeb3(subject, fields) {
   } catch (e) { return false; }
 }
 function lock(btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Šaljem…'; }
+// Provizija se prikazuje kupcu prije prelaska na Monri stranu (uslov Primatech-a).
+async function loadFee() {
+  const el = $('#co-fee'), btn = $('#co-submit'), sub = subtotal(), total = sub + shipping(sub, co.method);
+  try {
+    const r = await fetch(`${PAY_PROXY}/fee?amount=${total.toFixed(2)}`), j = await r.json();
+    if (!r.ok || !(j.total > 0)) throw 0;
+    if (el) el.innerHTML = `Iznos: ${eur(total)}<br>Provizija: ${eur(+j.fee)}<br><strong>Ukupno sa karticom: ${eur(+j.total)}</strong>`;
+    if (btn) btn.disabled = false;
+  } catch (e) { if (el) el.textContent = 'Plaćanje karticom trenutno nije dostupno. Vratite se korak nazad i izaberite plaćanje pouzećem.'; }
+}
+async function payByCard(no, total) {
+  try {
+    const r = await fetch(`${PAY_PROXY}/pay`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ FullName: co.name.trim(), Email: co.email.trim(), Phone: '+382' + co.phone.replace(/\D/g, ''), Address: co.method === 'delivery' ? co.addr.trim() : 'Preuzimanje u radnji ' + shopOf(co.shop).name, City: co.method === 'delivery' ? co.city : 'Herceg Novi', OrderNumber: no, Amount: +total.toFixed(2) }) });
+    const j = await r.json();
+    if (r.ok && /^https:\/\//.test(j.url || '')) { location.href = j.url; return true; }
+  } catch (e) { /* ide na poruku ispod */ }
+  return false;
+}
 async function submitOrder() {
   lock($('#co-submit'));
   const no = orderNo(), text = orderText(no), sub = subtotal(), total = sub + shipping(sub, co.method);
   const ok = await sendWeb3(`Nova porudžbina – ${co.name.trim()} – ${eur(total).replace('\u00a0', ' ')}`, { name: co.name.trim(), phone: '+382 ' + co.phone, email: co.email.trim() || undefined, message: text });
-  if (ok) {
+  if (ok && isCard()) {
+    const p = { no, name: co.name.trim().split(/\s+/)[0], phone: co.phone };
+    store.set('mdg_pay', p);
+    if (await payByCard(no, total)) return;
+    store.set('mdg_pay', null);
+    orderState = { ...p, pay: 'greska' };
+    cart = []; saveCart(); co.step = 1; co.note = ''; co.agree = false; saveCo();
+    updateCart(); rerender(); window.scrollTo(0, 0); app.focus();
+  } else if (ok) {
     orderState = { no, name: co.name.trim().split(/\s+/)[0], phone: co.phone };
     cart = []; saveCart(); co.step = 1; co.note = ''; co.agree = false; saveCo();
     updateCart(); rerender(); window.scrollTo(0, 0); app.focus();
@@ -843,7 +875,7 @@ function viewWholesale() {
 const LEGAL = '';
 const INFO = {
   dostava: ['Dostava', `<p>Vrijeme isporuke je 1–3 radna dana. Dostavu vršimo putem kurirske službe na teritoriji Crne Gore.</p><p>Cijena dostave je ${eur(DELIVERY_PRICE)}, a dostava je besplatna za porudžbine od ${eur(FREE_HN)} u Herceg Novom, odnosno od ${eur(FREE_OTHER)} za ostale gradove.</p><p>Porudžbinu možete i besplatno preuzeti u jednoj od naših radnji: Meljine, Dubrava ili Topla.</p>${LEGAL}`],
-  placanje: ['Plaćanje', `<p>Plaćanje je pouzećem – gotovinom kuriru prilikom preuzimanja paketa, ili u radnji.</p>${LEGAL}`],
+  placanje: ['Plaćanje', `<p>Plaćanje je pouzećem – gotovinom kuriru prilikom preuzimanja paketa, ili u radnji.${PAY_PROXY ? ' Možete platiti i karticom online preko Monri; provizija se prikazuje prije plaćanja.' : ''}</p>${LEGAL}`],
   povrat: ['Povrat', `<p>Ako proizvod nije odgovarajući, javite nam se na <a href="tel:+${PHONE_WA}">${PHONE}</a>.</p>${LEGAL}`],
   uslovi: ['Uslovi kupovine', `<p>Porudžbina je obavezujuća nakon telefonske potvrde.</p>${LEGAL}`]
 };
@@ -1077,5 +1109,15 @@ document.addEventListener('mouseout', e => { const z = e.target.closest && e.tar
 
 buildChrome();
 updateCart(); updateFavCount();
+// povratak sa Monri strane: ?placanje=ok|otkazano&br=MDG-...
+(() => {
+  const q = new URLSearchParams(location.search), st = q.get('placanje'), p = store.get('mdg_pay', null);
+  if (!st) return;
+  history.replaceState(null, '', location.pathname + '#/porudzbina');
+  if (!p || p.no !== q.get('br')) return;
+  orderState = { ...p, pay: st === 'ok' ? 'ok' : 'otkazano' };
+  store.set('mdg_pay', null);
+  cart = []; saveCart(); co.step = 1; co.note = ''; co.agree = false; saveCo(); updateCart();
+})();
 addEventListener('hashchange', () => route(false));
 route(true);
