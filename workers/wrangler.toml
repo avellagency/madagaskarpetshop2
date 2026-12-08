@@ -1,0 +1,11 @@
+# Cloudflare Worker za plaćanje karticom (Monri preko Primatech-a).
+# Postavljanje: npx wrangler deploy (iz ovog foldera)
+# Token NIKAD ovde: npx wrangler secret put PRIMATECH_TOKEN (kuca ga Mateja)
+name = "madagascar-placanje"
+main = "monri-proxy.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+SITE_URL = "https://avellagency.github.io/madagaskarpetshop2/"
+# URL koji pošalje Vlado (bez /makePayment na kraju). Dok je prazno, Worker vraća "nije podešeno".
+PRIMATECH_URL = ""
