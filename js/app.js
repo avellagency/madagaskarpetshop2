@@ -6,7 +6,7 @@ const FREE_HN = 30, FREE_OTHER = 40; // besplatna dostava: Herceg Novi / ostali 
 const freeFrom = city => city === 'Herceg Novi' ? FREE_HN : FREE_OTHER;
 const FREE_TXT = `Besplatna dostava: Herceg Novi od ${FREE_HN} €, ostali gradovi od ${FREE_OTHER} €`;
 const DELIVERY_PRICE = 3;      
-const WEB3FORMS_KEY = 'OVDJE_KLJUC';
+const WEB3FORMS_KEY = '078db83d-dda4-4aaf-b9e7-164e003aa0be';
 // Plaćanje karticom (Monri preko Primatech-a). Prazno = opcija se ne prikazuje.
 // Ovde ide adresa NAŠEG posrednika (workers/monri-proxy.js), nikad Primatech adresa ni token.
 const PAY_PROXY = '';
