@@ -806,6 +806,28 @@ function orderNo() {
   store.set('mdg_ordc', { d: ds, n });
   return `MDG-${ds}-${String(n).padStart(3, '0')}`;
 }
+// Polja mejla redom kako ih radnja čita; Web3Forms ih šalje kao tabelu "naziv: vrijednost".
+const nb = v => String(v).split(String.fromCharCode(160)).join(" ");
+function orderFields(no) {
+  const sub = subtotal(), sh = shipping(sub, co.method), sp = shopOf(co.shop);
+  const f = {
+    'Broj porudžbine': no,
+    'Kupac': co.name.trim(),
+    'Telefon': '+382 ' + co.phone,
+    'E-mail kupca': co.email.trim() || 'nije unijet',
+    'Preuzimanje': co.method === 'pickup' ? `U radnji ${sp.name}, ${sp.addr}` : 'Dostava na adresu',
+    ...(co.method === 'delivery' ? { 'Adresa': `${co.addr.trim()}, ${co.city}` } : {}),
+    'Plaćanje': isCard() ? 'Karticom online (Monri) – provjeriti uplatu prije slanja' : 'Pouzećem',
+    'Proizvodi': cart.map((i, n) => { const p = BYID[i.id]; return `${n + 1}. ${p.name}${p.sku ? ` (šifra ${p.sku})` : ''} – ${i.qty} kom × ${eur(p.price)} = ${eur(p.price * i.qty)}`; }).join(String.fromCharCode(10)),
+    'Broj artikala': cart.reduce((a, i) => a + i.qty, 0),
+    'Međuzbir': eur(sub),
+    'Dostava': sh ? eur(sh) : 'besplatno',
+    'UKUPNO': eur(sub + sh),
+    ...(co.note.trim() ? { 'Napomena kupca': co.note.trim() } : {})
+  };
+  for (const k in f) f[k] = nb(f[k]);
+  return f;
+}
 async function sendWeb3(subject, fields) {
   if (!WEB3FORMS_KEY || WEB3FORMS_KEY === 'OVDJE_KLJUC') return false;
   try {
@@ -836,7 +858,7 @@ async function payByCard(no, total) {
 async function submitOrder() {
   lock($('#co-submit'));
   const no = orderNo(), text = orderText(no), sub = subtotal(), total = sub + shipping(sub, co.method);
-  const ok = await sendWeb3(`Nova porudžbina – ${co.name.trim()} – ${eur(total).replace('\u00a0', ' ')}`, { name: co.name.trim(), phone: '+382 ' + co.phone, email: co.email.trim() || undefined, message: text });
+  const ok = await sendWeb3(nb(`Porudžbina ${no} – ${co.name.trim()} – ${eur(total)}${isCard() ? ' – KARTICA' : ''}`), { ...orderFields(no), replyto: co.email.trim() || undefined });
   if (ok && isCard()) {
     const p = { no, name: co.name.trim().split(/\s+/)[0], phone: co.phone };
     store.set('mdg_pay', p);
@@ -1069,7 +1091,7 @@ document.addEventListener('submit', e => {
     if (vp.poruka.trim().length < 5) vpErrs.poruka = 'Napišite šta vas zanima.';
     if (Object.keys(vpErrs).length) { $('#vp-box').innerHTML = vpFormHTML(); $('#vp-box [aria-invalid="true"]').focus(); return; }
     lock($('#vp-submit'));
-    sendWeb3(`Veleprodaja upit – ${vp.firma.trim()}`, { name: vp.osoba, phone: vp.tel, email: vp.email || undefined, message: vpText() })
+    sendWeb3(`Veleprodaja upit – ${vp.firma.trim()}`, { 'Firma': vp.firma.trim(), 'PIB': vp.pib.trim() || 'nije unijet', 'Kontakt osoba': vp.osoba.trim(), 'Telefon': vp.tel.trim(), 'E-mail': vp.email.trim() || 'nije unijet', 'Šta ih zanima': vp.poruka.trim(), replyto: vp.email.trim() || undefined })
       .then(ok => { vpState = ok ? 'ok' : vpText(); $('#vp-box').innerHTML = vpFormHTML(); });
   }
 });
