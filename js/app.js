@@ -394,7 +394,7 @@ function viewHome() {
     <div class="hero-copy">
       <p class="hero-kick"><a href="#/kategorija/psi">Maloprodaja</a><span aria-hidden="true">•</span><a href="#/veleprodaja">Veleprodaja</a></p>
       <h1 id="hero-t">Sve za ljubimce. Na tri adrese i na <span>jedan klik.</span></h1>
-      <p>Hrana i oprema za ljubimce i akvarijume, ${TOTAL} proizvoda.</p>
+      <p>Hrana i oprema za ljubimce i akvarijume, ${plural(TOTAL)}.</p>
       <div class="hero-cta"><a class="btn btn-indigo" href="#/kategorija/psi">Pogledaj ponudu ${icon('arrow')}</a><a class="btn btn-ghost" href="#/akcije">Akcije</a></div>
       <ul class="hero-facts"><li>${icon('store')}3 lokacije u Herceg Novom</li><li>${icon('truck')}Dostava 1–3 dana</li><li>${icon('package')}Preuzimanje u prodavnici</li></ul>
     </div>
@@ -971,8 +971,8 @@ const schedClose = () => { clearTimeout(megaT); megaT = setTimeout(closeMega, 16
 /* ---------- init ---------- */
 function buildChrome() {
   $$('[data-i]').forEach(el => { el.outerHTML = icon(el.dataset.i); });
-  $('#s-ph').textContent = `Pretraži ${TOTAL} proizvoda – npr. Josera, filter, grebalica`;
-  $('#sq').placeholder = `Pretraži ${TOTAL} proizvoda`;
+  $('#s-ph').textContent = `Pretraži ${plural(TOTAL)} – npr. Josera, filter, grebalica`;
+  $('#sq').placeholder = `Pretraži ${plural(TOTAL)}`;
   $('#wnav').innerHTML = WORLDS.map(w => `<a class="wn-pill" href="#/kategorija/${w.slug}" data-w="${w.slug}" data-path="/kategorija/${w.slug}" aria-haspopup="true" aria-expanded="false" style="${wvars(w)}"><span class="wn-ic">${icon(w.icon)}</span>${w.name}</a>`).join('')
     + `<a class="wn-pill plain wn-sale" href="#/akcije" data-path="/akcije">${icon('tag')}Akcije</a><a class="wn-pill plain" href="#/veleprodaja" data-path="/veleprodaja">Veleprodaja</a>`;
   $('#cats-body').innerHTML = WORLDS.map(w => `<details class="cs" style="${wvars(w)}"><summary><span class="wn-ic">${icon(w.icon)}</span>${w.name}<em>${w.total}</em>${icon('chevD', 'chev')}</summary><ul><li><a href="#/kategorija/${w.slug}">Sve: ${w.name}<span>${w.total}</span></a></li>${w.subList.filter(s => s.count).map(s => `<li><a href="#/kategorija/${w.slug}/${s.slug}">${esc(s.label)}<span>${s.count}</span></a></li>`).join('')}</ul></details>`).join('')

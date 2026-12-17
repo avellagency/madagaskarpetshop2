@@ -2,6 +2,8 @@
 @property --wt { syntax: '<color>'; inherits: true; initial-value: #FFFFFF; }
 @property --wi { syntax: '<color>'; inherits: true; initial-value: #1F3F94; }
 
+[hidden] { display: none !important; }
+
 :root {
   --c-indigo: #1F3F94; --c-deep: #0D2350; --c-lime: #D7E02A; --c-leaf: #2E9E4F; --c-leaf-ink: #1F7A3A;
   --c-coral: #F2553C; --c-coral-ink: #C8371F; --c-bg: #F5F7FB; --c-card: #FFFFFF; --c-muted: #5B6478; --c-line: #E3E8F0;
