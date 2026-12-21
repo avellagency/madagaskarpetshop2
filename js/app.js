@@ -15,9 +15,9 @@ const PHONE = '069 834 206', PHONE_WA = '38269834206';
 const IG_URL = 'https://www.instagram.com/madagascar_aqua_and_petshop/';
 const HOURS = 'Svaki dan 8–21h'; 
 const STORES = [
-  { id: 'meljine', name: 'Meljine', addr: 'Braće Pedišića 71' },
-  { id: 'dubrava', name: 'Dubrava', addr: 'Zemunska 9' },
-  { id: 'topla', name: 'Topla', addr: 'Braće Grbića 5' }
+  { id: 'meljine', name: 'Meljine', addr: 'Braće Pedišića 71', map: 'https://maps.app.goo.gl/BRKcCenUVCUxfx7N8' },
+  { id: 'dubrava', name: 'Dubrava', addr: 'Zemunska 9', map: 'https://maps.app.goo.gl/JEqbvuywykDuCRXx6' },
+  { id: 'topla', name: 'Topla', addr: 'Braće Grbića 5', map: 'https://maps.app.goo.gl/sTwc3BrQQtXPoPnB9' }
 ];
 const CITIES = ['Herceg Novi', 'Podgorica', 'Nikšić', 'Budva', 'Bar', 'Kotor', 'Tivat', 'Ulcinj', 'Cetinje', 'Bijelo Polje', 'Pljevlja', 'Berane', 'Rožaje', 'Danilovgrad', 'Kolašin', 'Mojkovac', 'Plav', 'Gusinje', 'Andrijevica', 'Petnjica', 'Šavnik', 'Žabljak', 'Plužine', 'Tuzi', 'Zeta'];
 const EASE_OUT = 'cubic-bezier(0.23,1,0.32,1)';
@@ -42,7 +42,7 @@ const FINE = matchMedia('(hover: hover) and (pointer: fine)');
 const MOBILE = matchMedia('(max-width: 767px)');
 const waLink = t => `https://wa.me/${PHONE_WA}?text=${encodeURIComponent(t)}`;
 const viberLink = t => `viber://chat?number=%2B${PHONE_WA}&draft=${encodeURIComponent(t)}`;
-const mapUrl = s => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${s.addr}, Herceg Novi, Crna Gora`);
+const mapUrl = s => s.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${s.addr}, Herceg Novi, Crna Gora`);
 
 /* ---------- ikone (Lucide) ---------- */
 const IC = {
