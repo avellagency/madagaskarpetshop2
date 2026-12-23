@@ -1,5 +1,6 @@
 'use strict';
-/* Madagascar Aqua & Pet Shop – jedna aplikacija, hash rutiranje. */
+/* Madagascar Aqua & Pet Shop – jedna aplikacija. Linkovi se pišu kao #/..., a stranice za Google
+   (proizvodi, kategorije, brendovi, info) dobijaju pravu adresu preko realPath(). */
 // OVDJE KASNIJE: WooCommerce Store API (/wp-json/wc/store/v1/products) – struktura products.json je ista.
 
 const FREE_HN = 30, FREE_OTHER = 40; // besplatna dostava: Herceg Novi / ostali gradovi
@@ -91,13 +92,13 @@ const icon = (n, cls = '', draw = false) => {
 
 /* ---------- svjetovi i katalog ---------- */
 const WORLDS = [
-  { slug: 'psi', name: 'Psi', root: 'PSI', icon: 'dog', c: '#F4A23B', ink: '#9A5A08', tint: '#FDF1DF',
+  { slug: 'psi', name: 'Psi', seo: 'Hrana i oprema za pse', root: 'PSI', icon: 'dog', c: '#F4A23B', ink: '#9A5A08', tint: '#FDF1DF',
     subs: ['Hrana za pse', 'Poslastice za pse', 'Amovi', 'Igračke za pse', 'Činije za Pse', 'Četke za pse', 'Ležaji', 'Higijena', 'Upijajuće higijenske prostirke za pse', 'Rashladne prostirke', 'Ograde i boksovi', 'Transporteri', 'Zimska garderoba za pse', 'Dodaci'] },
-  { slug: 'macke', name: 'Mačke', root: 'Mačke', icon: 'cat', c: '#D9669E', ink: '#A33870', tint: '#FBE9F2',
+  { slug: 'macke', name: 'Mačke', seo: 'Hrana i oprema za mačke', root: 'Mačke', icon: 'cat', c: '#D9669E', ink: '#A33870', tint: '#FBE9F2',
     subs: ['Hrana za mačke', 'Poslastice za mačke', 'Pijesak za mačke', 'Činije', 'Igračke za mačke', 'Grebalice', 'Kućice', 'Toaleti za mačke', 'Transporteri', 'Higijena', 'Dodatna oprema'] },
-  { slug: 'akvaristika', name: 'Akvaristika', root: 'Akvaristika', icon: 'fish', c: '#16A3C4', ink: '#0A6F87', tint: '#E2F4F9',
+  { slug: 'akvaristika', name: 'Akvaristika', seo: 'Akvaristika – akvarijumi, filteri i pumpe', root: 'Akvaristika', icon: 'fish', c: '#16A3C4', ink: '#0A6F87', tint: '#E2F4F9',
     subs: ['Akvarijumi', 'Filteri', 'Pumpe', 'Grijači za akvarijume', 'Čistači za akvarijume', 'Hrana za ribice', 'Pijesak za akvarijume', 'Ukrasi za akvarijume'] },
-  { slug: 'ptice-i-glodari', name: 'Ptice i glodari', root: null, icon: 'bird', c: '#6CBF45', ink: '#3B7F1F', tint: '#ECF6E5',
+  { slug: 'ptice-i-glodari', name: 'Ptice i glodari', seo: 'Hrana i oprema za ptice i glodare', root: null, icon: 'bird', c: '#6CBF45', ink: '#3B7F1F', tint: '#ECF6E5',
     subs: ['Ptice', 'Glodari', 'Kavezi i oprema'] }
 ];
 const ROOTS = WORLDS.map(w => w.root).filter(Boolean);
@@ -138,6 +139,28 @@ WORLDS.forEach(w => {
 const W = s => WORLDS.find(w => w.slug === s);
 const BRANDS = [...new Set(P.map(p => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 const withImgFirst = l => [...l].sort((a, b) => !a.image - !b.image);
+
+/* ---------- prave adrese (za Google) ----------
+   Svaka adresa odavde mora imati HTML fajl: posle izmjene kataloga pokrenuti node scripts/build-seo.mjs */
+const cut = s => s.length > 70 ? s.slice(0, 70).replace(/-[^-]*$/, '') : s;
+function realPath(h) {
+  if (h === '#/') return '/';
+  if (!h.startsWith('#/') || h.includes('?')) return null;
+  const [a, b, c, d] = h.slice(2).split('/');
+  if (d) return null;
+  if (a === 'proizvod') { const p = !c && BYID[parseInt(b, 10)]; return p ? `/proizvod/${p.id}-${cut(slug(p.name))}/` : null; }
+  if (a === 'kategorija') {
+    const w = W(b); if (!w) return null;
+    if (!c) return `/kategorija/${b}/`;
+    return w.subList.some(s => s.slug === c && s.count) ? `/kategorija/${b}/${c}/` : null;
+  }
+  if (a === 'brend') return b && !c && P.some(p => p.brand && slug(p.brand) === b) ? `/brend/${b}/` : null;
+  if (h === '#/info/veleprodaja') return '/veleprodaja/';
+  if (a === 'info') return !c && Object.hasOwn(INFO, b) ? `/info/${b}/` : null;
+  return ['akcije', 'radnje', 'veleprodaja'].includes(a) && !b ? `/${a}/` : null;
+}
+const urlFor = h => realPath(h) || '/' + h;
+const absUrl = h => location.origin + urlFor(h);
 
 /* ---------- stanje ---------- */
 let cart = store.get('mdg_cart', []).filter(i => i && BYID[i.id] && i.qty > 0);
@@ -307,19 +330,24 @@ function keepFocus(fn) {
 }
 
 /* ---------- meta ---------- */
+const shortDesc = s => { s = s.replace(/\s+/g, ' ').trim(); return s.length > 160 ? s.slice(0, 158).replace(/[\s,.–-]+\S*$/, '') + '…' : s; };
 function setMeta(title, desc, ld, noindex) {
   const t = title ? `${title} | Madagascar Pet Shop Herceg Novi` : 'Pet Shop Herceg Novi – hrana i oprema za ljubimce i akvaristika | Madagascar';
-  const d = (desc || DEFAULT_DESC).replace(/\s+/g, ' ').trim().slice(0, 160);
+  const d = shortDesc(desc || DEFAULT_DESC);
   const m = (sel, attr, key) => { let el = $(sel); if (!el) { el = document.createElement('meta'); el.setAttribute(attr, key); document.head.appendChild(el); } return el; };
   document.title = t;
   m('meta[name="description"]', 'name', 'description').setAttribute('content', d);
   m('meta[property="og:title"]', 'property', 'og:title').setAttribute('content', t);
   m('meta[property="og:description"]', 'property', 'og:description').setAttribute('content', d);
   m('meta[name="robots"]', 'name', 'robots').setAttribute('content', noindex ? 'noindex, follow' : 'index, follow');
+  const url = noindex ? '' : location.origin + (realPath('#' + parse().path) || '/');
+  let cn = $('link[rel="canonical"]'); if (!cn) { cn = document.createElement('link'); cn.rel = 'canonical'; document.head.appendChild(cn); }
+  cn.href = url || location.href;
+  m('meta[property="og:url"]', 'property', 'og:url').setAttribute('content', url || location.href);
   let s = $('#ld-page'); if (!s) { s = document.createElement('script'); s.type = 'application/ld+json'; s.id = 'ld-page'; document.head.appendChild(s); }
   s.textContent = ld ? JSON.stringify(ld) : '';
 }
-const ldCrumbs = cr => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: cr.map(([n, h], i) => ({ '@type': 'ListItem', position: i + 1, name: n, ...(h ? { item: location.href.split('#')[0] + h } : {}) })) });
+const ldCrumbs = cr => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: cr.map(([n, h], i) => ({ '@type': 'ListItem', position: i + 1, name: n, ...(h ? { item: absUrl(h) } : {}) })) });
 function setLD(obj) {
   let s = $('#ld-dyn');
   if (!obj) { s && s.remove(); return; }
@@ -336,15 +364,15 @@ function setWorld(w) {
 const app = $('#app');
 let navCount = 0; // broj navigacija unutar sajta – za dugme Nazad
 function parse() {
-  const h = location.hash.slice(1) || '/';
+  const h = location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname.replace(/index\.html$/, '').replace(/(.)\/$/, '$1');
   const [path, qs = ''] = h.split('?');
-  return { path: path || '/', parts: path.split('/').filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } }), q: new URLSearchParams(qs), hash: location.hash || '#/' };
+  return { path: path || '/', parts: path.split('/').filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } }), q: new URLSearchParams(qs) };
 }
 function resolve(r) {
   const [a, b] = r.parts;
   if (!a) return viewHome();
   if (['kategorija', 'akcije', 'brend', 'pretraga'].includes(a)) return viewCatalog(r);
-  if (a === 'proizvod' && r.parts.length === 2) return viewProduct(+b);
+  if (a === 'proizvod' && r.parts.length === 2) return viewProduct(parseInt(b, 10));
   if (a === 'korpa') return viewCart();
   if (a === 'porudzbina') return viewCheckout();
   if (a === 'radnje') return viewStores();
@@ -375,7 +403,13 @@ function route(initial) {
   if (!initial) app.focus({ preventScroll: true });
 }
 function rerender() { const v = resolve(cur.r) || view404(); app.innerHTML = v.html; v.after && v.after(); }
-function go(h) { if (location.hash === h) { closeAll(); window.scrollTo(0, 0); } else location.hash = h; }
+function go(h) {
+  const u = urlFor(h);
+  if (location.pathname + location.hash === u) { closeAll(); closeMega(); window.scrollTo(0, 0); return; }
+  history.pushState(null, '', u); route(false);
+}
+// #/... linkovi dobijaju pravu adresu u href, a originalna ruta ostaje u data-h
+const realLinks = root => $$('a[href^="#/"]', root).forEach(a => { a.dataset.h = a.getAttribute('href'); a.setAttribute('href', urlFor(a.dataset.h)); });
 
 /* ---------- POČETNA ---------- */
 function viewHome() {
@@ -546,12 +580,13 @@ function catCtx(r) {
   } else if (a === 'brend') {
     c0.base = P.filter(p => p.brand && slug(p.brand) === slug(b || '')); c0.title = c0.base[0] ? c0.base[0].brand : ((FEATURED.find(f => slug(f.b) === slug(b || '')) || {}).b || b || 'Brend'); c0.total = brandTotal(b || '');
     c0.crumbs.push(['Brendovi'], [c0.title]); c0.crumbs.splice(1, 1);
-    c0.desc = `${c0.title} u Crnoj Gori – ${plural(c0.total)}${c0.title === 'SOBO' ? '. Ovlašćeni uvoznik i distributer SOBO akvarističke opreme: pumpe, filteri, grijači' : ''}. ${SEO_TAIL}`;
+    c0.desc = `${c0.title} u Crnoj Gori – ${plural(c0.total)}${slug(c0.title) === 'sobo' ? '. Ovlašćeni uvoznik i distributer SOBO akvarističke opreme: pumpe, filteri, grijači' : ''}. ${SEO_TAIL}`;
   } else if (a === 'pretraga') {
     const q = (r.q.get('q') || '').trim();
     c0.noindex = !!q;
     c0.q = q; c0.base = q ? searchProducts(q) : P; c0.title = q ? `Rezultati za „${q}“` : 'Svi proizvodi'; c0.crumbs.push([q ? 'Pretraga' : 'Svi proizvodi']);
   } else return null;
+  c0.seo = c0.world && !c0.sub ? c0.world.seo : a === 'akcije' ? 'Akcije – hrana i oprema za ljubimce' : a === 'brend' ? c0.title + ' Crna Gora' : c0.title;
   return c0;
 }
 function getF(r) {
@@ -565,7 +600,7 @@ function setF(patch) {
     else p.set(k, Array.isArray(v) ? v.join(',') : v === true ? '1' : String(v));
   }
   const s = p.toString();
-  location.hash = cur.r.path + (s ? '?' + s : '');
+  go('#' + cur.r.path + (s ? '?' + s : ''));
 }
 function applyF(base, f) {
   const l = base.filter(p => (!f.b.length || f.b.includes(p.brand)) && (f.min == null || p.price >= f.min) && (f.max == null || p.price <= f.max) && (!f.sale || p.oldPrice));
@@ -590,7 +625,7 @@ function viewCatalog(r) {
     <div class="more" id="more"></div>
   </div>
 </div>`;
-  return { view: 'catalog', back: c.sub ? `#/kategorija/${c.world.slug}` : '#/', html, title: c.title, desc: c.desc, noindex: c.noindex, ld: ldCrumbs(c.crumbs), after: () => { setWorld(w || (c.kind === 'akcije' ? { c: '#F2553C', tint: '#FDECE8', ink: '#C8371F' } : null)); catalogUpdate(true); } };
+  return { view: 'catalog', back: c.sub ? `#/kategorija/${c.world.slug}` : '#/', html, title: c.seo, desc: c.desc, noindex: c.noindex, ld: ldCrumbs(c.crumbs), after: () => { setWorld(w || (c.kind === 'akcije' ? { c: '#F2553C', tint: '#FDECE8', ink: '#C8371F' } : null)); catalogUpdate(true); } };
 }
 function catalogUpdate(first) {
   const r = cur.r, c = catCtx(r);
@@ -606,7 +641,7 @@ function catalogUpdate(first) {
   $('#sort').value = f.sort;
   renderFilters(c, f);
   $('#chips').innerHTML = chipsHTML(c, f);
-  if (!first) { setMeta(c.title, c.desc); }
+  if (!first) { setMeta(c.seo, c.desc, ldCrumbs(c.crumbs), c.noindex); }
   const grid = $('#grid');
   clearTimeout(skT);
   if (first) return renderGrid(!!c.world);
@@ -677,7 +712,7 @@ function viewProduct(id) {
   if (similar.length < 8 && w) similar = [...similar, ...w.items.filter(x => x.id !== id && !similar.includes(x))];
   similar = withImgFirst(similar).slice(0, 8);
   const rec = recent.filter(x => x !== id).map(x => BYID[x]).slice(0, 8);
-  const link = location.href.split('#')[0] + '#/proizvod/' + id;
+  const link = absUrl('#/proizvod/' + id);
   const ask = `Zdravo, zanima me: ${p.name} – ${link}`;
   const cr = [['Početna', '#/']]; if (w) cr.push([w.name, '#/kategorija/' + w.slug]); if (sub) cr.push([sub.label, `#/kategorija/${w.slug}/${sub.slug}`]); cr.push([p.name]);
   const html = `<div class="wrap pdp-wrap">${crumbs(cr)}
@@ -709,10 +744,9 @@ ${similar.length ? `<section class="sec tight" style="padding-top:72px" aria-lab
 ${rec.length ? `<section aria-labelledby="h-ng" style="padding-top:56px"><div class="sec-head"><h2 id="h-ng">Nedavno gledani</h2>${carNav('car-rec')}</div>${carousel('car-rec', rec)}</section>` : ''}
 </div>
 <div class="pdp-sticky" id="pdp-sticky" aria-hidden="true"><div><span>${esc(p.name)}</span><strong>${pTxt(p)}</strong></div><button class="btn btn-lime" type="button" data-add="${id}" data-qty-from="#pdp-qty" tabindex="-1">${addLabel}</button></div>`;
-  return { view: 'product', back: sub ? `#/kategorija/${w.slug}/${sub.slug}` : w ? `#/kategorija/${w.slug}` : '#/', html, title: p.name, desc: `${p.name}${p.price != null ? ' – ' + eur(p.price) : ''}. ${p.description ? p.description + ' ' : ''}${SEO_TAIL}`, ld: { '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: p.sku || String(p.id), ...(p.image ? { image: new URL(p.image, location.href).href } : {}), ...(p.brand ? { brand: { '@type': 'Brand', name: p.brand } } : {}), ...(p.description ? { description: p.description } : {}), ...(p.price != null ? { offers: { '@type': 'Offer', priceCurrency: 'EUR', price: p.price, availability: p.stock === 0 ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', url: location.href } } : {}) }, after: () => {
+  return { view: 'product', back: sub ? `#/kategorija/${w.slug}/${sub.slug}` : w ? `#/kategorija/${w.slug}` : '#/', html, title: p.name, desc: `${p.name}${p.price != null ? ' – ' + eur(p.price) : ''}. ${p.description ? p.description + ' ' : ''}${SEO_TAIL}`, ld: { '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: p.sku || String(p.id), ...(p.image ? { image: new URL(p.image, document.baseURI).href } : {}), ...(p.brand ? { brand: { '@type': 'Brand', name: p.brand } } : {}), ...(p.description ? { description: p.description } : {}), ...(p.price != null ? { offers: { '@type': 'Offer', priceCurrency: 'EUR', price: p.price, availability: p.stock === 0 ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', url: link } } : {}) }, after: () => {
     setWorld(w);
     initCarousels();
-    setLD({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: String(id), image: p.image || undefined, description: p.description || undefined, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined, offers: { '@type': 'Offer', price: p.price.toFixed(2), priceCurrency: 'EUR', availability: 'https://schema.org/InStock', url: link } });
     const btn = $('#pdp-add'), st = $('#pdp-sticky');
     if ('IntersectionObserver' in window) {
       const o = new IntersectionObserver(([e]) => { const show = !e.isIntersecting && e.boundingClientRect.top < 0; st.classList.toggle('show', show); st.setAttribute('aria-hidden', String(!show)); $('button', st).tabIndex = show ? 0 : -1; });
@@ -996,8 +1030,8 @@ function buildChrome() {
 
 /* ---------- događaji ---------- */
 document.addEventListener('click', e => {
-  const link = e.target.closest('a[href^="#/"]');
-  if (link && link.getAttribute('href') === location.hash) { closeAll(); closeMega(); }
+  const link = e.target.closest('a[data-h]');
+  if (link && !e.defaultPrevented && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) { e.preventDefault(); go(link.dataset.h); return; }
   if (e.target.closest('[data-back]')) { if (navCount > 0) history.back(); else go(cur.back || '#/'); return; }
   const t = e.target.closest('[data-add],[data-fav],[data-open-cart],[data-open-search],[data-open-cats],[data-open-filters],[data-close],[data-inc],[data-dec],[data-remove],[data-pdp],[data-car],[data-more],[data-chip],[data-clear-filters],[data-lightbox],[data-co-go],[data-hd],[data-co-retry],[data-vp-retry]');
   if (!t) return;
@@ -1033,7 +1067,7 @@ document.addEventListener('click', e => {
     else if (k === 'price') setF({ min: null, max: null });
     else if (k === 'sale') setF({ akcija: null });
   }
-  else if ('clearFilters' in d) { const q = cur.r.q.get('q'); location.hash = cur.r.path + (q ? '?q=' + encodeURIComponent(q) : ''); }
+  else if ('clearFilters' in d) { const q = cur.r.q.get('q'); go('#' + cur.r.path + (q ? '?q=' + encodeURIComponent(q) : '')); }
   else if ('lightbox' in d) { $('#lb-img').innerHTML = t.innerHTML; const img = $('#lb-img img'); if (img) { img.removeAttribute('loading'); img.style.transform = ''; } openLayer($('#lightbox'), '.lb-close'); }
   else if (d.hd) { hdGo(+d.hd); hdStart(); }
   else if (d.coGo) { co.step = +d.coGo; errs = {}; renderCO(); }
@@ -1074,7 +1108,7 @@ document.addEventListener('submit', e => {
   if (f.id === 's-form') {
     e.preventDefault();
     const opts = $$('#sres [role="option"]'), q = $('#sq').value.trim();
-    if (sIdx >= 0 && opts[sIdx]) go(opts[sIdx].getAttribute('href'));
+    if (sIdx >= 0 && opts[sIdx]) go(opts[sIdx].dataset.h);
     else if (q) go('#/pretraga?q=' + encodeURIComponent(q));
   } else if (f.id === 'nf-form') {
     e.preventDefault(); const q = $('#nf-q').value.trim(); go(q ? '#/pretraga?q=' + encodeURIComponent(q) : '#/');
@@ -1129,17 +1163,18 @@ document.addEventListener('mousemove', e => {
 });
 document.addEventListener('mouseout', e => { const z = e.target.closest && e.target.closest('.pdp-zoom'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('z'); });
 
-buildChrome();
+new MutationObserver(ms => ms.forEach(m => realLinks(m.target))).observe(document.body, { childList: true, subtree: true });
+buildChrome(); realLinks(document);
 updateCart(); updateFavCount();
 // povratak sa Monri strane: ?placanje=ok|otkazano&br=MDG-...
 (() => {
   const q = new URLSearchParams(location.search), st = q.get('placanje'), p = store.get('mdg_pay', null);
   if (!st) return;
-  history.replaceState(null, '', location.pathname + '#/porudzbina');
+  history.replaceState(null, '', '/#/porudzbina');
   if (!p || p.no !== q.get('br')) return;
   orderState = { ...p, pay: st === 'ok' ? 'ok' : 'otkazano' };
   store.set('mdg_pay', null);
   cart = []; saveCart(); co.step = 1; co.note = ''; co.agree = false; saveCo(); updateCart();
 })();
-addEventListener('hashchange', () => route(false));
+addEventListener('popstate', () => route(false));
 route(true);
