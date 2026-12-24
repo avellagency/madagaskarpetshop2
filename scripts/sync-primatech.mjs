@@ -51,10 +51,14 @@ console.log(`artikala: ${list.length}; ključevi prvog: ${Object.keys(list[0] ||
 // u javni fajl idu samo artikli koji postoje na sajtu
 const key = x => String(x || "").replace(/\s+/g, "").toLowerCase();
 const site = new Map();
+const linked = []; // proizvodi bez sku, vezani za Id artikla u kasi (polje kasa)
 try {
   const src = await readFile("data/products.js", "utf8");
   const { runInNewContext } = await import("node:vm");
-  for (const p of runInNewContext(src + "\n;PRODUCTS", {})) if (p && p.sku) site.set(key(p.sku), p.price);
+  for (const p of runInNewContext(src + "\n;PRODUCTS", {})) {
+    if (p && p.sku) site.set(key(p.sku), p.price);
+    else if (p && Array.isArray(p.kasa)) linked.push(p);
+  }
 } catch {}
 if (site.size === 0) done("prazno/greška, ništa nije promenjeno (ne mogu da pročitam šifre iz data/products.js)");
 
@@ -77,6 +81,18 @@ if (out.length === 0) done("prazno/greška, ništa nije promenjeno (nijedan arti
 console.log(`poklopljeno sa sajtom: ${out.length} od ${site.size}; na stanju: ${out.filter(a => a.naStanju).length}; ista šifra sa više cena: ${out.filter(a => a.cena == null).length}`);
 
 out.sort((x, y) => x.sifra.localeCompare(y.sifra));
+
+// vezani preko Id: samo stanje (cena na sajtu ostaje). kasaMin = kg za celu vreću kad se u kasi vodi na meru.
+const kolPoId = new Map(list.map(a => [Number(a?.Id), num(a?.[FIELD_MAP.kolicina]) ?? 0]));
+let vezano = 0;
+for (const p of linked) {
+  const ids = p.kasa.filter(id => kolPoId.has(id));
+  if (!ids.length) continue; // artikla više nema u kasi: sajt ostaje kakav jeste
+  const kol = ids.reduce((s, id) => s + kolPoId.get(id), 0);
+  out.push({ pid: p.id, naStanju: p.kasaMin ? kol >= p.kasaMin : kol > 0 });
+  vezano++;
+}
+console.log(`vezano preko Id: ${vezano} od ${linked.length}`);
 const json = JSON.stringify(out, null, 0) + "\n";
 await mkdir("data", { recursive: true });
 let old = "";

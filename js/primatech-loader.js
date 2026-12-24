@@ -6,10 +6,11 @@
   const key = s => String(s || "").replace(/\s+/g, "").toLowerCase();
   function merge(list) {
     if (!Array.isArray(list) || !list.length || typeof PRODUCTS === "undefined") return;
-    const bySku = new Map(list.map(a => [key(a.sifra), a]));
+    const bySku = new Map(list.filter(a => a.sifra).map(a => [key(a.sifra), a]));
+    const byPid = new Map(list.filter(a => a.pid).map(a => [a.pid, a])); // bez sku: samo stanje, bez cene
     let n = 0;
     const apply = p => {
-      const a = p && p.sku ? bySku.get(key(p.sku)) : null;
+      const a = !p ? null : p.sku ? bySku.get(key(p.sku)) : byPid.get(p.id);
       if (!a) return false;
       if (typeof a.cena === "number") p.price = a.cena;
       p.stock = a.naStanju ? 1 : 0;
